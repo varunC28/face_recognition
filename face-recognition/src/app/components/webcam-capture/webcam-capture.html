@@ -1,0 +1,167 @@
+<div class="hrms-shell">
+
+  <!-- ── HEADER ───────────────────────────────────────────── -->
+  <header class="hrms-header">
+    <div class="logo">
+      <span class="logo-icon">👁</span>
+      <span>HRMS <strong>FaceID</strong></span>
+    </div>
+    <nav class="tabs">
+      <button [class.active]="activeTab()==='checkin'" (click)="activeTab.set('checkin')">Check-In</button>
+      <button [class.active]="activeTab()==='enroll'" (click)="activeTab.set('enroll')">Enroll Face</button>
+      <button [class.active]="activeTab()==='log'" (click)="activeTab.set('log'); loadTodayAttendance()">Today's
+        Log</button>
+    </nav>
+  </header>
+
+  <!-- ── MAIN ─────────────────────────────────────────────── -->
+  <main class="hrms-main">
+
+    <!-- == CHECK-IN / ENROLL SHARED PANEL == -->
+    <div *ngIf="activeTab()==='checkin' || activeTab()==='enroll'" class="card panel-grid">
+
+      <!-- LEFT: image source -->
+      <section class="image-panel">
+        <h2 class="section-title">
+          {{ activeTab()==='checkin' ? '📸 Capture or Upload Photo' : '🗂 Enroll Face Photo' }}
+        </h2>
+
+        <!-- preview area -->
+        <div class="preview-box" [class.has-image]="capturedImage()">
+          <video #video [class.visible]="cameraActive()" autoplay playsinline></video>
+          <canvas #canvas style="display:none"></canvas>
+
+          <img *ngIf="capturedImage() && !cameraActive()" [src]="capturedImage()" alt="Preview" class="preview-img" />
+
+          <div *ngIf="!capturedImage() && !cameraActive()" class="placeholder">
+            <span class="placeholder-icon">🤳</span>
+            <p>No image selected</p>
+          </div>
+        </div>
+
+        <!-- action buttons -->
+        <div class="btn-row">
+          <button *ngIf="!cameraActive()" class="btn btn-secondary" (click)="startCamera()">📷 Open Camera</button>
+          <button *ngIf="cameraActive()" class="btn btn-primary" (click)="captureFromCamera()">📸 Capture</button>
+          <button *ngIf="cameraActive()" class="btn btn-ghost" (click)="stopCamera()">✕ Cancel</button>
+          <button *ngIf="!cameraActive()" class="btn btn-secondary" (click)="triggerUpload()">⬆ Upload Image</button>
+          <button *ngIf="capturedImage()" class="btn btn-ghost" (click)="reset()">🗑 Clear</button>
+        </div>
+        <input #fileInput type="file" accept="image/*" style="display:none" (change)="onFileSelected($event)" />
+
+        <p *ngIf="uploadedFileName()" class="file-label">📎 {{ uploadedFileName() }}</p>
+      </section>
+
+      <!-- RIGHT: employee + action -->
+      <section class="control-panel">
+        <h2 class="section-title">👤 Select Employee</h2>
+
+        <div class="form-group">
+          <label>Employee</label>
+          <select [ngModel]="selectedEmployeeId()" (ngModelChange)="selectedEmployeeId.set($event)"
+            class="form-control">
+            <option [ngValue]="null">— Select employee —</option>
+            <option *ngFor="let e of employees()" [ngValue]="e.employeeId">
+              #{{ e.employeeId }} — {{ e.firstName }} {{ e.lastName }} ({{ e.department }})
+            </option>
+          </select>
+        </div>
+
+        <button class="btn btn-ghost btn-sm" (click)="showAddEmployee.set(!showAddEmployee())">
+          {{ showAddEmployee() ? '▲ Hide' : '+ Add New Employee' }}
+        </button>
+
+        <!-- Add employee form -->
+        <div *ngIf="showAddEmployee()" class="add-employee-form">
+          <div class="form-row">
+            <div class="form-group">
+              <label>First Name *</label>
+              <input [(ngModel)]="newEmployee.firstName" class="form-control" placeholder="John" />
+            </div>
+            <div class="form-group">
+              <label>Last Name *</label>
+              <input [(ngModel)]="newEmployee.lastName" class="form-control" placeholder="Doe" />
+            </div>
+          </div>
+          <div class="form-row">
+            <div class="form-group">
+              <label>Email</label>
+              <input [(ngModel)]="newEmployee.email" class="form-control" placeholder="john@example.com" />
+            </div>
+            <div class="form-group">
+              <label>Department</label>
+              <input [(ngModel)]="newEmployee.department" class="form-control" placeholder="IT" />
+            </div>
+          </div>
+          <button class="btn btn-primary btn-sm" (click)="addEmployee()">Save Employee</button>
+        </div>
+
+        <hr class="divider" />
+
+        <!-- Check-in button -->
+        <button *ngIf="activeTab()==='checkin'" class="btn btn-action"
+          [disabled]="isProcessing() || !capturedImage() || !selectedEmployeeId()" (click)="checkIn()">
+          <span *ngIf="!isProcessing()">✅ Mark Attendance</span>
+          <span *ngIf="isProcessing()" class="spinner">⏳ Processing…</span>
+        </button>
+
+        <!-- Enroll button -->
+        <button *ngIf="activeTab()==='enroll'" class="btn btn-action enroll-btn"
+          [disabled]="isProcessing() || !capturedImage() || !selectedEmployeeId()" (click)="enroll()">
+          <span *ngIf="!isProcessing()">🧬 Enroll This Face</span>
+          <span *ngIf="isProcessing()" class="spinner">⏳ Processing…</span>
+        </button>
+
+        <!-- Result / Error -->
+        <div *ngIf="successMessage()" class="result-box success">{{ successMessage() }}</div>
+        <div *ngIf="errorMessage()" class="result-box error">{{ errorMessage() }}</div>
+
+        <!-- Check-in detail card -->
+        <div *ngIf="checkInResult()" class="detail-card">
+          <p><strong>Employee:</strong> {{ checkInResult().employeeName }}</p>
+          <p><strong>Confidence:</strong> {{ (checkInResult().confidence * 100).toFixed(1) }}%</p>
+          <p><strong>Time:</strong> {{ formatTime(checkInResult().timestamp) }}</p>
+        </div>
+      </section>
+    </div>
+
+    <!-- == TODAY'S ATTENDANCE LOG == -->
+    <div *ngIf="activeTab()==='log'" class="card">
+      <div class="log-header">
+        <h2 class="section-title">📋 Today's Attendance</h2>
+        <button class="btn btn-ghost btn-sm" (click)="loadTodayAttendance()">🔄 Refresh</button>
+      </div>
+
+      <div *ngIf="loadingAttendance()" class="loading">Loading…</div>
+
+      <div *ngIf="!loadingAttendance() && todayAttendance().length === 0" class="empty-state">
+        <span>🏁</span>
+        <p>No check-ins recorded today.</p>
+      </div>
+
+      <table *ngIf="!loadingAttendance() && todayAttendance().length > 0" class="attendance-table">
+        <thead>
+          <tr>
+            <th>#</th>
+            <th>Employee</th>
+            <th>Department</th>
+            <th>Check-in Time</th>
+            <th>Confidence</th>
+            <th>Status</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr *ngFor="let r of todayAttendance(); let i = index">
+            <td>{{ i + 1 }}</td>
+            <td>{{ r.employee?.firstName }} {{ r.employee?.lastName }}</td>
+            <td>{{ r.employee?.department || '—' }}</td>
+            <td>{{ formatTime(r.checkInTime) }}</td>
+            <td>{{ (r.faceMatchConfidence * 100).toFixed(1) }}%</td>
+            <td><span class="badge present">Present</span></td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+
+  </main>
+</div>
