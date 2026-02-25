@@ -1,0 +1,6 @@
+@HRMS.FaceDetection_HostAddress = http://localhost:5274
+
+GET {{HRMS.FaceDetection_HostAddress}}/weatherforecast/
+Accept: application/json
+
+###

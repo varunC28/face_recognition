@@ -1,0 +1,58 @@
+# .gitignore
+
+# Dependencies
+node_modules/
+venv/
+.venv/
+env/
+__pycache__/
+*.pyc
+*.pyo
+*.pyd
+
+# Build outputs
+bin/
+obj/
+dist/
+.angular/
+
+# IDE files
+.vscode/
+.idea/
+*.swp
+*.swo
+
+# Database/Storage
+database/
+*.db
+*.sqlite
+uploads/
+*.jpg
+*.png
+*.webp
+
+# User-specific
+.gemini/
+.antigravity/
+brain/
+logs/
+_same_taskstatus_.txt
+_net_backend_finalization.txt
+adding_enroll_endpoint_and_starting_all_services.txt
+angular_frontend_verification.txt
+building_attendance_test_ui.txt
+database_and_python_service_setup.txt
+debugging_attendance_log_loading_issue.txt
+end_to_end_attendance_flow_fix.txt
+final_integration_verification.txt
+final_system_verification.txt
+fixing_angular_frontend_rendering.txt
+fixing_frontend_ui_responsiveness.txt
+project_initialization_and_audit.txt
+resolving_angular_hostname_restriction.txt
+
+# Artifacts
+hrms_attendance_ui_1772003259519.webp
+implementation_plan.md
+task.md
+walkthrough.md

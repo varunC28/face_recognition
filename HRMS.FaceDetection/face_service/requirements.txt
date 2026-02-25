@@ -1,0 +1,10 @@
+Flask==2.3.3
+flask-cors==4.0.0
+face-recognition==1.3.5
+opencv-python==4.8.0.74
+Pillow==10.0.0
+numpy==1.24.3
+psycopg2-binary==2.9.7
+python-dotenv==1.0.0
+gunicorn==21.2.0
+mediapy==0.1.0
