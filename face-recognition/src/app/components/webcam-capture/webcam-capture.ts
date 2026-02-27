@@ -27,6 +27,17 @@ export class WebcamCaptureComponent implements OnInit, OnDestroy {
   cameraActive = signal(false);
   useUpload = signal(false);
 
+  // Liveness
+  isRecording = signal(false);
+  recordingSeconds = signal(0);
+  recordedFrames = signal<Blob[]>([]);
+  livenessMessage = signal<string | null>(null);
+  frameInterval: any;
+
+  autoMode = signal(false);
+  isMonitoring = signal(false);
+  monitorInterval: any;
+
   // Employee
   employees = signal<any[]>([]);
   selectedEmployeeId = signal<number | null>(null);
@@ -99,6 +110,9 @@ export class WebcamCaptureComponent implements OnInit, OnDestroy {
         this.stream = ms;
         this.videoElement.nativeElement.srcObject = ms;
         this.cameraActive.set(true);
+        if (this.autoMode() && this.activeTab() === 'checkin') {
+          this.startBlinkMonitoring();
+        }
       })
       .catch((err) => { this.errorMessage.set('Camera error: ' + err.message); });
   }
@@ -122,6 +136,156 @@ export class WebcamCaptureComponent implements OnInit, OnDestroy {
   stopCamera() {
     this.stream?.getTracks().forEach(t => t.stop());
     this.cameraActive.set(false);
+    this.stopBlinkMonitoring();
+  }
+
+  // ── Blink Trigger Monitoring ──────────────────────────
+  toggleAutoMode() {
+    this.autoMode.update(v => !v);
+    if (this.autoMode() && this.cameraActive()) {
+      this.startBlinkMonitoring();
+    } else {
+      this.stopBlinkMonitoring();
+    }
+  }
+
+  startBlinkMonitoring() {
+    if (this.isMonitoring() || !this.cameraActive()) return;
+
+    this.isMonitoring.set(true);
+    this.livenessMessage.set('✨ Auto-Mode active. Blink to start!');
+
+    /**
+     * Recursive monitoring loop for blink detection.
+     * Uses 640x480 resolution to ensure dlib can reliably find landmarks.
+     */
+    const monitor = async () => {
+      if (!this.isMonitoring() || this.isRecording() || this.isProcessing()) return;
+
+      const video = this.videoElement.nativeElement;
+      const canvas = this.canvasElement.nativeElement;
+      const context = canvas.getContext('2d')!;
+
+      // Extract a burst of 5 quick frames (~15fps) for the Python EAR calculation
+      const burst: Blob[] = [];
+      const captureFrame = () => {
+        canvas.width = 640;
+        canvas.height = 480;
+        context.drawImage(video, 0, 0, 640, 480);
+        return new Promise<void>(resolve => {
+          canvas.toBlob(b => { if (b) burst.push(b); resolve(); }, 'image/jpeg', 0.5);
+        });
+      };
+
+      for (let i = 0; i < 5; i++) {
+        if (!this.isMonitoring()) return;
+        await captureFrame();
+        await new Promise(r => setTimeout(r, 60)); // 60ms delay between burst frames
+      }
+
+      if (!this.isMonitoring()) return;
+
+      const fd = new FormData();
+      burst.forEach(b => fd.append('frames', b, 'monitor.jpg'));
+
+      // Forward burst to the backend ChallengeBlink endpoint
+      this.attendanceService.challengeBlink(fd).subscribe({
+        next: (res: any) => {
+          // If a blink is detected, we stop the monitor and trigger the formal check-in
+          if (this.isMonitoring() && res.success && res.blink_detected) {
+            console.log('✨ Blink detected! Auto-starting...');
+            this.stopBlinkMonitoring();
+            this.startRecording();
+          } else if (this.isMonitoring()) {
+            // No blink found; schedule next pulse after short rest to save CPU
+            this.monitorInterval = setTimeout(monitor, 400);
+          }
+        },
+        error: () => {
+          if (this.isMonitoring()) {
+            this.monitorInterval = setTimeout(monitor, 2000); // Back off on network error
+          }
+        }
+      });
+    };
+
+    this.monitorInterval = setTimeout(monitor, 500);
+  }
+
+  stopBlinkMonitoring() {
+    this.isMonitoring.set(false);
+    if (this.monitorInterval) {
+      clearTimeout(this.monitorInterval);
+      this.monitorInterval = null;
+    }
+  }
+
+  // ── Liveness Recording ──────────────────────────────────
+  startRecording() {
+    this.useUpload.set(false);
+    this.clearResults();
+
+    if (!this.videoElement || !this.canvasElement) {
+      this.errorMessage.set('Video or Canvas not available');
+      return;
+    }
+
+    this.isRecording.set(true);
+    this.recordedFrames.set([]);
+    this.recordingSeconds.set(0);
+    this.livenessMessage.set('Recording... Please look at the camera and blink gently.');
+
+    const video = this.videoElement.nativeElement;
+    const canvas = this.canvasElement.nativeElement;
+    const context = canvas.getContext('2d');
+
+    if (!context) {
+      this.errorMessage.set('Cannot get canvas context');
+      return;
+    }
+
+    let frames: Blob[] = [];
+
+    // Capture frames at ~15 FPS for 2 seconds (30 frames)
+    this.frameInterval = setInterval(() => {
+      if (!this.isRecording()) {
+        clearInterval(this.frameInterval);
+        return;
+      }
+
+      canvas.width = video.videoWidth;
+      canvas.height = video.videoHeight;
+      context.drawImage(video, 0, 0);
+
+      canvas.toBlob((blob) => {
+        if (blob && frames.length < 30) {
+          frames.push(blob);
+        }
+
+        this.recordingSeconds.set(Math.floor(frames.length / 15));
+
+        // Auto-stop after 2 seconds
+        if (frames.length >= 30) {
+          this.recordedFrames.set(frames);
+          this.stopRecording();
+
+          // Automatically trigger check-in (supports auto-ID if no employee selected)
+          this.checkIn();
+        }
+      }, 'image/jpeg');
+    }, 67);
+  }
+
+  stopRecording() {
+    this.isRecording.set(false);
+    clearInterval(this.frameInterval);
+
+    if (this.recordedFrames().length < 5 && this.activeTab() === 'checkin') {
+      this.errorMessage.set('Not enough frames recorded. Please record for 2 seconds.');
+      this.livenessMessage.set(null);
+    } else {
+      this.livenessMessage.set('Recording complete. Ready for check-in.');
+    }
   }
 
   // ── File upload ─────────────────────────────────────────
@@ -142,10 +306,59 @@ export class WebcamCaptureComponent implements OnInit, OnDestroy {
     this.clearResults();
   }
 
-  // ── Check-in ────────────────────────────────────────────
+  /**
+   * Main Check-in logic. Handles both Liveness verification (multi-frame) 
+   * and standard capture recognition.
+   */
   checkIn() {
+    const livenessActive = this.recordedFrames().length >= 5 && this.activeTab() === 'checkin';
+
+    // Safety guard: Must have an employee or be in Auto-ID mode via Liveness
+    if (!this.selectedEmployeeId() && !livenessActive) {
+      this.errorMessage.set('Please select an employee.');
+      return;
+    }
+
+    if (livenessActive) {
+      this.isProcessing.set(true);
+      this.clearResults();
+      this.livenessMessage.set('Analyzing frames for liveness and recognizing face...');
+
+      const fd = new FormData();
+      this.recordedFrames().forEach((frame, index) => {
+        fd.append('frames', frame, `frame_${index}.jpg`);
+      });
+
+      // employeeId 0 signals to the backend to perform Auto-Identification
+      fd.append('employeeId', (this.selectedEmployeeId() || 0).toString());
+
+      this.attendanceService.checkInWithLiveness(fd).subscribe({
+        next: (res) => {
+          this.isProcessing.set(false);
+          if (res.success) {
+            this.successMessage.set(`✅ ${res.message}`);
+            this.livenessMessage.set(`Liveness Confidence: ${(res.livenessConfidence * 100).toFixed(1)}% | Match Confidence: ${(res.confidence * 100).toFixed(1)}%`);
+            this.checkInResult.set(res);
+            this.loadTodayAttendance();
+          } else {
+            this.errorMessage.set('❌ ' + (res.message || 'Check-in failed'));
+            if (res.reasons) {
+              this.livenessMessage.set('Reasons: ' + res.reasons.join(', '));
+            } else {
+              this.livenessMessage.set(null);
+            }
+          }
+        },
+        error: (err) => {
+          this.isProcessing.set(false);
+          this.errorMessage.set('❌ API error: ' + (err.error?.message || err.message));
+          this.livenessMessage.set(null);
+        }
+      });
+      return;
+    }
+
     if (!this.imageBlob) { this.errorMessage.set('Please capture or upload an image first.'); return; }
-    if (!this.selectedEmployeeId()) { this.errorMessage.set('Please select an employee.'); return; }
 
     this.isProcessing.set(true);
     this.clearResults();
@@ -218,14 +431,22 @@ export class WebcamCaptureComponent implements OnInit, OnDestroy {
     this.errorMessage.set(null);
     this.successMessage.set(null);
     this.checkInResult.set(null);
+    this.livenessMessage.set(null);
   }
 
   reset() {
     this.capturedImage.set(null);
     this.imageBlob = null;
     this.uploadedFileName.set(null);
+    this.recordedFrames.set([]);
+    this.recordingSeconds.set(0);
+    this.stopBlinkMonitoring();
     this.clearResults();
     if (this.fileInput) this.fileInput.nativeElement.value = '';
+
+    if (this.autoMode() && this.cameraActive()) {
+      setTimeout(() => this.startBlinkMonitoring(), 500);
+    }
   }
 
   dataURLtoBlob(dataurl: string): Blob {

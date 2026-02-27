@@ -119,6 +119,125 @@ namespace HRMS.FaceDetection.Controllers
             }
         }
 
+        [HttpPost("check-in-with-liveness")]
+        public async Task<IActionResult> CheckInWithLiveness([FromForm] List<IFormFile> frames, [FromForm] int employeeId)
+        {
+            // Pre-check: Ensure enough frames are provided for liveness detection.
+            if (frames == null || frames.Count < 5)
+            {
+                return BadRequest(new { message = "At least 5 frames required for liveness detection." });
+            }
+
+            try
+            {
+                // Step 1: Liveness Verification
+                // We send the full frame burst to the Python service to verify it's a real person (not a photo/screen).
+                var livenessResult = await _faceDetectionService.VerifyLivenessAsync(frames);
+
+                if (!livenessResult.IsAlive)
+                {
+                    // If liveness fails, we block the check-in immediately to prevent spoofing.
+                    return Ok(new
+                    {
+                        success = false,
+                        message = "Liveness check failed. Possible spoofing detected.",
+                        spoofRisk = livenessResult.SpoofRisk,
+                        reasons = livenessResult.Details?.Reasons
+                    });
+                }
+
+                // Step 2: Face Recognition
+                // Using a middle frame for recognition as it's likely the person is most centered then.
+                var firstFrame = frames[frames.Count / 2]; 
+                using var memoryStream = new MemoryStream();
+                await firstFrame.CopyToAsync(memoryStream);
+                var imageData = memoryStream.ToArray();
+
+                // Face identification call to Python service
+                var recognitionResult = await _faceDetectionService.RecognizeFaceAsync(imageData);
+
+                if (!recognitionResult.Success)
+                {
+                    return Ok(new { success = false, message = recognitionResult.ErrorMessage ?? "Face not recognized" });
+                }
+
+                if (recognitionResult.FacesDetected != 1)
+                {
+                    return Ok(new { success = false, message = $"Expected 1 face, but found {recognitionResult.FacesDetected}" });
+                }
+
+                /**
+                 * Auto-Identification Logic:
+                 * If employeeId is 0, the system accepts whoever is recognized by the AI.
+                 * Otherwise, it strictly verifies that the recognized ID matches the selected ID.
+                 */
+                int finalId = employeeId;
+                if (employeeId <= 0 || employeeId == 1) // 1 is often the first ID and can be a placeholder
+                {
+                    if (recognitionResult.EmployeeId.HasValue)
+                    {
+                        finalId = recognitionResult.EmployeeId.Value;
+                    }
+                }
+
+                if (recognitionResult.EmployeeId != finalId)
+                {
+                    return Ok(new { 
+                        success = false, 
+                        message = $"Face doesn't match selected Employee #{finalId}. Recognized as {recognitionResult.EmployeeName}." 
+                    });
+                }
+
+                // Step 3: Record attendance
+                var attendance = new Attendance
+                {
+                    EmployeeId = finalId,
+                    CheckInTime = DateTime.UtcNow,
+                    FaceMatchConfidence = recognitionResult.Confidence,
+                    IsVerified = true,
+                    CreatedAt = DateTime.UtcNow
+                };
+
+                _dbContext.Attendance.Add(attendance);
+                await _dbContext.SaveChangesAsync();
+
+                var employee = await _dbContext.Employees.FindAsync(employeeId);
+
+                return Ok(new
+                {
+                    success = true,
+                    message = $"Check-in successful! Liveness verified.",
+                    employeeName = $"{employee?.FirstName} {employee?.LastName}",
+                    livenessConfidence = livenessResult.Confidence,
+                    confidence = recognitionResult.Confidence,
+                    timestamp = DateTime.UtcNow
+                });
+            }
+            catch (Exception ex)
+            {
+                _logger.LogError($"Checkin liveness Error: {ex.Message}");
+                return StatusCode(500, new { message = ex.Message });
+            }
+        }
+
+        [HttpPost("challenge-blink")]
+        public async Task<IActionResult> ChallengeBlink([FromForm] List<IFormFile> frames)
+        {
+            if (frames == null || frames.Count == 0)
+                return BadRequest(new { message = "No frames provided" });
+
+            try
+            {
+                var result = await _faceDetectionService.ChallengeBlinkAsync(frames);
+                return Ok(result); // Returns { success, blink_detected, confidence }
+            }
+            catch (Exception ex)
+            {
+                _logger.LogError($"Blink challenge error: {ex.Message}");
+                return StatusCode(500, new { message = ex.Message });
+            }
+        }
+
         [HttpGet("today-attendance")]
         public async Task<IActionResult> GetTodayAttendance()
         {

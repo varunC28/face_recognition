@@ -29,6 +29,7 @@ namespace HRMS.FaceDetection.Data
             });
 
             // attendance table
+            // Links to 'employees' table via employee_id (1:M relationship)
             modelBuilder.Entity<Attendance>(a =>
             {
                 a.ToTable("attendance");
@@ -42,6 +43,7 @@ namespace HRMS.FaceDetection.Data
                 a.Property(x => x.IsVerified).HasColumnName("is_verified");
                 a.Property(x => x.CreatedAt).HasColumnName("created_at");
 
+                // Fluent API Relationship Mapping
                 a.HasOne(x => x.Employee)
                  .WithMany(e => e.AttendanceRecords)
                  .HasForeignKey(x => x.EmployeeId);

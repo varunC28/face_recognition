@@ -37,15 +37,46 @@
             <span class="placeholder-icon">🤳</span>
             <p>No image selected</p>
           </div>
+
+          <!-- 
+            Recording / Monitoring Indicators 
+            Visual feedback pulse for hands-free Auto-Mode
+          -->
+          <div class="recording-indicator" *ngIf="isRecording()">
+            <div class="recording-dot"></div>
+            <span>Recording: {{ recordingSeconds() }}/2s</span>
+          </div>
+
+          <div class="monitoring-indicator" *ngIf="isMonitoring()">
+            <div class="pulse-ring"></div>
+            <span>Listening for blink...</span>
+          </div>
         </div>
 
         <!-- action buttons -->
         <div class="btn-row">
           <button *ngIf="!cameraActive()" class="btn btn-secondary" (click)="startCamera()">📷 Open Camera</button>
-          <button *ngIf="cameraActive()" class="btn btn-primary" (click)="captureFromCamera()">📸 Capture</button>
+
+          <!-- Normal Capture for Enroll -->
+          <button *ngIf="cameraActive() && activeTab()==='enroll'" class="btn btn-primary"
+            (click)="captureFromCamera()">📸 Capture</button>
+
+          <!-- Liveness Recording for Check-In -->
+          <ng-container *ngIf="cameraActive() && activeTab()==='checkin'">
+            <button *ngIf="!isRecording() && !autoMode()" class="btn btn-primary" (click)="startRecording()">⏺ Start
+              Recording (2s)</button>
+            <button *ngIf="isRecording()" class="btn btn-warning" (click)="stopRecording()">⏹ Stop Recording</button>
+
+            <button class="btn" [class.btn-success]="autoMode()" [class.btn-ghost]="!autoMode()"
+              (click)="toggleAutoMode()">
+              {{ autoMode() ? '✨ Auto-Mode ON' : '✨ Enable Auto-Mode' }}
+            </button>
+          </ng-container>
+
           <button *ngIf="cameraActive()" class="btn btn-ghost" (click)="stopCamera()">✕ Cancel</button>
           <button *ngIf="!cameraActive()" class="btn btn-secondary" (click)="triggerUpload()">⬆ Upload Image</button>
-          <button *ngIf="capturedImage()" class="btn btn-ghost" (click)="reset()">🗑 Clear</button>
+          <button *ngIf="capturedImage() || (recordedFrames().length > 0)" class="btn btn-ghost" (click)="reset()">🗑
+            Clear</button>
         </div>
         <input #fileInput type="file" accept="image/*" style="display:none" (change)="onFileSelected($event)" />
 
@@ -100,7 +131,8 @@
 
         <!-- Check-in button -->
         <button *ngIf="activeTab()==='checkin'" class="btn btn-action"
-          [disabled]="isProcessing() || !capturedImage() || !selectedEmployeeId()" (click)="checkIn()">
+          [disabled]="isProcessing() || (!capturedImage() && recordedFrames().length === 0) || !selectedEmployeeId()"
+          (click)="checkIn()">
           <span *ngIf="!isProcessing()">✅ Mark Attendance</span>
           <span *ngIf="isProcessing()" class="spinner">⏳ Processing…</span>
         </button>
@@ -113,6 +145,7 @@
         </button>
 
         <!-- Result / Error -->
+        <div *ngIf="livenessMessage()" class="result-box liveness-message">{{ livenessMessage() }}</div>
         <div *ngIf="successMessage()" class="result-box success">{{ successMessage() }}</div>
         <div *ngIf="errorMessage()" class="result-box error">{{ errorMessage() }}</div>
 

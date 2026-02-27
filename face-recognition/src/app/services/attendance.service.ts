@@ -6,6 +6,7 @@ import { Observable } from 'rxjs';
   providedIn: 'root'
 })
 export class AttendanceService {
+  // .NET API Base URL (Standard dev port 5000)
   private apiUrl = 'http://localhost:5000/api/attendance';
 
   constructor(private http: HttpClient) { }
@@ -16,6 +17,18 @@ export class AttendanceService {
 
   checkIn(formData: FormData, employeeId: number): Observable<any> {
     return this.http.post(`${this.apiUrl}/check-in?employeeId=${employeeId}`, formData);
+  }
+
+  checkInWithLiveness(formData: FormData): Observable<any> {
+    return this.http.post(`${this.apiUrl}/check-in-with-liveness`, formData);
+  }
+
+  /**
+   * Hands-free monitoring endpoint.
+   * Sends 5-frame bursts to check for a trigger blink.
+   */
+  challengeBlink(formData: FormData): Observable<any> {
+    return this.http.post(`${this.apiUrl}/challenge-blink`, formData);
   }
 
   enroll(formData: FormData, employeeId: number): Observable<any> {

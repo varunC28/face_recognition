@@ -9,8 +9,10 @@ class Config:
     DEBUG = os.getenv('DEBUG', False)
     
     # Face Detection
+    # 0.6 is the default Euclidean distance threshold. Lower = stricter.
+    # 'hog' is faster for CPU; 'cnn' is more accurate but requires GPU.
     FACE_DETECTION_TOLERANCE = float(os.getenv('FACE_DETECTION_TOLERANCE', 0.6))
-    FACE_DETECTION_MODEL = os.getenv('FACE_DETECTION_MODEL', 'hog')  # 'hog' or 'cnn'
+    FACE_DETECTION_MODEL = os.getenv('FACE_DETECTION_MODEL', 'hog')
     
     # Database
     DB_HOST = os.getenv('DB_HOST', 'localhost')

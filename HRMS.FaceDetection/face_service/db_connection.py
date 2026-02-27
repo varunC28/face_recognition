@@ -56,7 +56,11 @@ class DatabaseConnection:
             raise
     
     def save_face_encoding(self, employee_id, encoding_data, image_path):
-        """Save face encoding to database"""
+        """
+        Save face encoding to database.
+        Note: encoding_data is stored as BYTEA (binary) which is more efficient 
+        for 128-dimensional vector storage in PostgreSQL.
+        """
         query = """
         INSERT INTO face_encodings (employee_id, encoding_data, image_path)
         VALUES (%s, %s, %s)

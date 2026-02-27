@@ -6,9 +6,20 @@ namespace HRMS.FaceDetection.Services
 {
     public interface IFaceDetectionService
     {
+        // Detects if any faces exist in the raw byte array
         Task<FaceDetectionResult> DetectFaceAsync(byte[] imageData);
+        
+        // Identifies the employee ID associated with the face
         Task<FaceDetectionResult> RecognizeFaceAsync(byte[] imageData);
+        
+        // Registers a new employee's face vectors in the system
         Task<FaceDetectionResult> EnrollFaceAsync(IFormFile imageFile, int employeeId);
+        
+        // Comprehensive anti-spoofing check (Texture/Moire/Blink)
+        Task<LivenessCheckResponse> CheckLivenessAsync(List<IFormFile> frames);
+        
+        // High-frequency monitoring call for hands-free mode
+        Task<BlinkChallengeResponse> ChallengeBlinkAsync(List<IFormFile> frames);
     }
 
     public class FaceDetectionService : IFaceDetectionService
@@ -94,6 +105,64 @@ namespace HRMS.FaceDetection.Services
                     ErrorMessage = "Face recognition service is unavailable",
                     FacesDetected = 0
                 };
+            }
+        }
+
+        public async Task<LivenessCheckResponse> CheckLivenessAsync(List<IFormFile> frames)
+        {
+            try
+            {
+                using var formContent = new MultipartFormDataContent();
+                foreach (var frame in frames)
+                {
+                    var stream = frame.OpenReadStream();
+                    var fileContent = new StreamContent(stream);
+                    formContent.Add(fileContent, "frames", frame.FileName);
+                }
+                
+                var response = await _httpClient.PostAsync($"{_pythonServiceUrl}/check-liveness", formContent);
+
+                if (response.IsSuccessStatusCode)
+                {
+                    var result = await response.Content.ReadFromJsonAsync<LivenessCheckResponse>();
+                    return result ?? new LivenessCheckResponse { Success = false };
+                }
+                
+                return new LivenessCheckResponse { Success = false };
+            }
+            catch (Exception ex)
+            {
+                _logger.LogError($"Liveness check error: {ex.Message}");
+                return new LivenessCheckResponse { Success = false };
+            }
+        }
+
+        public async Task<BlinkChallengeResponse> ChallengeBlinkAsync(List<IFormFile> frames)
+        {
+            try
+            {
+                using var formContent = new MultipartFormDataContent();
+                foreach (var frame in frames)
+                {
+                    var stream = frame.OpenReadStream();
+                    var fileContent = new StreamContent(stream);
+                    formContent.Add(fileContent, "frames", frame.FileName);
+                }
+                
+                var response = await _httpClient.PostAsync($"{_pythonServiceUrl}/challenge-blink", formContent);
+
+                if (response.IsSuccessStatusCode)
+                {
+                    var result = await response.Content.ReadFromJsonAsync<BlinkChallengeResponse>();
+                    return result ?? new BlinkChallengeResponse { Success = false };
+                }
+                
+                return new BlinkChallengeResponse { Success = false };
+            }
+            catch (Exception ex)
+            {
+                _logger.LogError($"Blink challenge error: {ex.Message}");
+                return new BlinkChallengeResponse { Success = false };
             }
         }
 
@@ -192,6 +261,10 @@ namespace HRMS.FaceDetection.Services
         public float Confidence { get; set; }
     }
 
+    /**
+     * Aggregated result for Frontend UI feedback.
+     * Contains both detection coordinates and identification data.
+     */
     public class FaceDetectionResult
     {
         public bool Success { get; set; }
@@ -212,5 +285,49 @@ namespace HRMS.FaceDetection.Services
         public int Width { get; set; }
         public int Height { get; set; }
         public float Confidence { get; set; }
+    }
+
+    public class LivenessCheckResponse
+    {
+        [JsonPropertyName("success")]
+        public bool Success { get; set; }
+        [JsonPropertyName("is_alive")]
+        public bool IsAlive { get; set; }
+        [JsonPropertyName("confidence")]
+        public float Confidence { get; set; }
+        [JsonPropertyName("spoof_risk")]
+        public string SpoofRisk { get; set; } = string.Empty;
+        [JsonPropertyName("details")]
+        public LivenessDetails? Details { get; set; }
+    }
+
+    public class LivenessDetails
+    {
+        [JsonPropertyName("blink_detected")]
+        public bool BlinkDetected { get; set; }
+        [JsonPropertyName("texture_confidence")]
+        public float TextureConfidence { get; set; }
+        [JsonPropertyName("color_confidence")]
+        public float ColorConfidence { get; set; }
+        [JsonPropertyName("motion_consistency")]
+        public bool? MotionConsistency { get; set; }
+        [JsonPropertyName("reasons")]
+        public List<string> Reasons { get; set; } = new();
+    }
+
+    public class BlinkChallengeResponse
+    {
+        [JsonPropertyName("success")]
+        public bool Success { get; set; }
+        [JsonPropertyName("blink_detected")]
+        public bool BlinkDetected { get; set; }
+        [JsonPropertyName("blink_count")]
+        public int BlinkCount { get; set; }
+        [JsonPropertyName("total_frames")]
+        public int TotalFrames { get; set; }
+        [JsonPropertyName("confidence")]
+        public float Confidence { get; set; }
+        [JsonPropertyName("message")]
+        public string Message { get; set; } = string.Empty;
     }
 }

@@ -13,7 +13,7 @@ import cv2
 
 # Setup logging
 logging.basicConfig(
-    level=logging.INFO,
+    level=logging.DEBUG,
     format='%(asctime)s - %(name)s - %(levelname)s - %(message)s'
 )
 logger = logging.getLogger(__name__)
@@ -22,6 +22,14 @@ logger = logging.getLogger(__name__)
 app = Flask(__name__)
 CORS(app)
 app.config.from_object(config['development'])
+
+# Initialize liveness detector
+try:
+    from liveness_detector import LivenessDetector
+    liveness_detector = LivenessDetector()
+except Exception as e:
+    logger.error(f"Could not load liveness detector: {e}")
+    liveness_detector = None
 
 # Initialize database
 try:
@@ -313,6 +321,102 @@ def enroll_employee():
     
     except Exception as e:
         logger.error(f"Error in enrollment: {str(e)}", exc_info=True)
+        return jsonify({"error": str(e)}), 500
+
+@app.route('/check-liveness', methods=['POST'])
+def check_liveness():
+    """
+    Check if person in video frames is alive (not a photo/deepfake)
+    Expects: List of consecutive frames
+    """
+    try:
+        if liveness_detector is None:
+            return jsonify({"error": "Liveness detector not initialized"}), 500
+            
+        if 'frames' not in request.files:
+            return jsonify({"error": "No frames provided"}), 400
+        
+        frames_files = request.files.getlist('frames')
+        if len(frames_files) < 5:
+            return jsonify({"error": "At least 5 frames required"}), 400
+        
+        logger.info(f"Checking liveness with {len(frames_files)} frames")
+        
+        frames = []
+        for frame_file in frames_files:
+            try:
+                frame_data = frame_file.read()
+                image = Image.open(io.BytesIO(frame_data))
+                frame_np = np.array(image)
+                
+                if len(frame_np.shape) == 3 and frame_np.shape[2] == 4:
+                    frame_np = cv2.cvtColor(frame_np, cv2.COLOR_RGBA2BGR)
+                elif len(frame_np.shape) == 2:
+                    frame_np = cv2.cvtColor(frame_np, cv2.COLOR_GRAY2BGR)
+                elif len(frame_np.shape) == 3 and frame_np.shape[2] == 3:
+                    frame_np = cv2.cvtColor(frame_np, cv2.COLOR_RGB2BGR) # convert RGB to BGR for cv2
+                
+                frames.append(frame_np)
+            except Exception as e:
+                logger.error(f"Error processing frame: {e}")
+                continue
+        
+        if not frames:
+            return jsonify({"error": "Could not process frames"}), 400
+        
+        liveness_result = liveness_detector.comprehensive_liveness_check(frames)
+        
+        logger.info(f"Liveness Check: {liveness_result['is_alive']} ({liveness_result['confidence']:.2f})")
+        
+        return jsonify({
+            "success": True,
+            "is_alive": liveness_result['is_alive'],
+            "confidence": liveness_result['confidence'],
+            "spoof_risk": "LOW" if liveness_result['is_alive'] else "HIGH",
+            "details": liveness_result['details'],
+            "timestamp": datetime.now().isoformat()
+        }), 200
+    
+    except Exception as e:
+        logger.error(f"Liveness check error: {str(e)}", exc_info=True)
+        return jsonify({"error": str(e)}), 500
+
+@app.route('/challenge-blink', methods=['POST'])
+def challenge_blink():
+    """
+    High-frequency endpoint for the 'Blink-to-Start' feature.
+    Calculates EAR across a small burst of frames to detect a trigger blink.
+    """
+    try:
+        if 'frames' not in request.files:
+            return jsonify({'success': False, 'message': 'No frames provided'}), 400
+            
+        files = request.files.getlist('frames')
+        logger.debug(f"Received {len(files)} frames for blink challenge")
+        
+        blinked = False
+        ear_values = []
+        
+        for file in files:
+            nparr = np.frombuffer(file.read(), np.uint8)
+            frame = cv2.imdecode(nparr, cv2.IMREAD_COLOR)
+            if frame is not None:
+                # Calculate Eye Aspect Ratio for each frame in the burst
+                is_blink, ears = liveness_detector.detect_blink(frame)
+                if is_blink:
+                    blinked = True
+                ear_values.extend(ears)
+        
+        return jsonify({
+            'success': True,
+            'blink_detected': blinked,
+            'blink_count': 1 if blinked else 0,
+            'total_frames': len(files),
+            'confidence': 0.95 if blinked else 0.1,
+            'message': 'Blink detected' if blinked else 'No blink detected'
+        }), 200
+    except Exception as e:
+        logger.error(f"Blink challenge error: {str(e)}", exc_info=True)
         return jsonify({"error": str(e)}), 500
 
 @app.errorhandler(404)

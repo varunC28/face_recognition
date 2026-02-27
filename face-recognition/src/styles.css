@@ -1,16 +1,16 @@
-/* Global reset */
-*,
-*::before,
-*::after {
-    box-sizing: border-box;
-    margin: 0;
-    padding: 0;
-}
+        /* Global reset */
+        *,
+        *::before,
+        *::after {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+        }
 
-html,
-body {
-    height: 100%;
-    background: #0f0f1a;
-    color: #e2e8f0;
-    font-family: 'Segoe UI', system-ui, sans-serif;
-}
+        html,
+        body {
+            height: 100%;
+            background: #a4a4f1;
+            color: #0d1013;
+            font-family: 'Segoe UI', system-ui, sans-serif;
+        }

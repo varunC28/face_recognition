@@ -19,6 +19,7 @@ builder.Services.AddControllers();
 builder.Services.AddEndpointsApiExplorer();
 builder.Services.AddSwaggerGen();
 
+// CORS configuration to allow the Angular Frontend to communicate with this API
 builder.Services.AddCors(options =>
 {
     options.AddPolicy("AllowAngular", builder =>

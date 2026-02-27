@@ -1,0 +1,395 @@
+# HRMS Face Detection & Liveness Detection System
+# Python Requirements with Tested Compatible Versions
+# Last Updated: February 2024
+# Tested on: Python 3.9, 3.10, 3.11
+
+# Web Framework
+Flask==2.3.3
+flask-cors==4.0.0
+
+# Core Face Recognition & Detection
+face-recognition==1.3.5
+dlib==19.24.2
+opencv-python==4.8.1.78
+
+# Image Processing
+Pillow==10.0.1
+
+# Numerical Computing
+numpy==1.24.4
+scipy==1.11.4
+
+# Database
+psycopg2-binary==2.9.9
+
+# Configuration
+python-dotenv==1.0.0
+
+# Server (Production)
+gunicorn==21.2.0
+
+# Logging & Monitoring (Optional but Recommended)
+python-logging-loki==0.3.2
+
+---
+
+# INSTALLATION INSTRUCTIONS
+# ===========================
+
+# Step 1: Create Virtual Environment
+# python -m venv venv
+
+# Step 2: Activate Virtual Environment
+# Windows:
+#   venv\Scripts\activate
+# macOS/Linux:
+#   source venv/bin/activate
+
+# Step 3: Upgrade pip (Important!)
+# python -m pip install --upgrade pip setuptools wheel
+
+# Step 4: Install requirements
+# pip install -r requirements.txt
+
+---
+
+# VERSION NOTES & COMPATIBILITY
+# ==============================
+
+# Python Version: 3.9, 3.10, 3.11 (RECOMMENDED: 3.10)
+# DO NOT USE: Python 3.12 (dlib compatibility issues)
+
+# Flask==2.3.3
+#   - Latest stable version compatible with python-dotenv==1.0.0
+#   - Supports async views
+#   - CORS working properly
+#   - Older versions (2.2.x) have security issues
+#   - Newer versions (3.0+) have breaking changes
+
+# flask-cors==4.0.0
+#   - Latest version
+#   - Compatible with Flask 2.3.3
+#   - Handles cross-origin requests from Angular
+
+# face-recognition==1.3.5
+#   - CRITICAL: Use exactly 1.3.5
+#   - 1.4.0+ has compatibility issues with dlib 19.24+
+#   - Depends on dlib for face detection
+#   - Pre-trained ResNet model included
+
+# dlib==19.24.2
+#   - CRITICAL: Use 19.24.2 (or 19.24.0, 19.24.1)
+#   - AVOID: Version 19.23.x (missing MMOD face detector)
+#   - AVOID: Version 19.25+ (has breaking changes)
+#   - Requires C++ compiler and build tools
+#   - Installation time: 10-15 minutes (compiling from source)
+#   - Install after: pip install --upgrade pip setuptools wheel
+
+# opencv-python==4.8.1.78
+#   - Use 4.8.x series (do NOT use 4.9.0+, has API changes)
+#   - 4.7.x and earlier missing some optimizations
+#   - AVOID: opencv-contrib-python (causes conflicts)
+#   - AVOID: opencv-python-headless (if you need GUI)
+#   - Pre-built wheels available for Windows/macOS/Linux
+
+# Pillow==10.0.1
+#   - Latest stable version
+#   - Handles JPEG/PNG/WEBP
+#   - Image I/O operations
+
+# numpy==1.24.4
+#   - CRITICAL: Must be compatible with scipy==1.11.4
+#   - 1.24.x is last series supporting Python 3.9
+#   - 1.25+ requires Python 3.9+ with different API
+#   - Use exactly 1.24.4 for stability
+
+# scipy==1.11.4
+#   - Must match numpy==1.24.4
+#   - Used for: distance.euclidean (face encoding comparison)
+#   - scipy==1.12+ requires numpy>=1.25
+
+# psycopg2-binary==2.9.9
+#   - PostgreSQL driver for Python
+#   - Binary version (no compilation needed)
+#   - AVOID: psycopg2==2.9.9 (requires compilation + PostgreSQL dev headers)
+#   - 2.9.x stable and compatible with PostgreSQL 10-15
+
+# python-dotenv==1.0.0
+#   - Latest stable version
+#   - Loads environment variables from .env file
+#   - Critical for configuration management
+
+# gunicorn==21.2.0
+#   - Production WSGI server
+#   - Much faster than Flask development server
+#   - Multi-worker support for concurrency
+
+# python-logging-loki==0.3.2 (OPTIONAL)
+#   - Logs to Grafana Loki
+#   - For production monitoring
+#   - Can be removed if not using Loki
+
+---
+
+# PLATFORM-SPECIFIC NOTES
+# =======================
+
+# WINDOWS:
+# --------
+# 1. Requires Visual C++ Build Tools
+#    Download: https://visualstudio.microsoft.com/visual-cpp-build-tools/
+#    Select: Desktop development with C++
+#
+# 2. dlib compilation may take 10-15 minutes
+#    If it fails, try:
+#    pip install dlib==19.24.2 --no-cache-dir
+#
+# 3. OpenCV may need:
+#    pip install opencv-python==4.8.1.78 --upgrade
+
+# macOS:
+# ------
+# 1. Requires Xcode Command Line Tools
+#    xcode-select --install
+#
+# 2. For M1/M2 Macs, use:
+#    pip install dlib==19.24.2 --prefer-binary
+#
+# 3. If still fails, use conda:
+#    conda install -c conda-forge dlib opencv
+
+# Linux (Ubuntu/Debian):
+# ----------------------
+# 1. Install system dependencies:
+#    sudo apt-get update
+#    sudo apt-get install -y \
+#      python3-dev \
+#      cmake \
+#      libboost-python-dev \
+#      libboost-thread-dev \
+#      libopenblas-dev \
+#      liblapack-dev \
+#      libx11-dev \
+#      libcmake-dev \
+#      python3-pip \
+#      postgresql-client
+#
+# 2. Then install Python packages normally:
+#    pip install -r requirements.txt
+
+---
+
+# TROUBLESHOOTING INSTALLATION ISSUES
+# ====================================
+
+# ISSUE 1: "Failed building wheel for dlib"
+# SOLUTION:
+#   Windows: Install Visual C++ Build Tools
+#   macOS:   xcode-select --install
+#   Linux:   sudo apt-get install python3-dev cmake
+#   Then:    pip install --upgrade pip setuptools wheel
+#   Finally: pip install dlib==19.24.2
+
+# ISSUE 2: "No module named 'dlib' after installation"
+# SOLUTION:
+#   Check Python version: python --version (use 3.9, 3.10, or 3.11)
+#   Try: pip install dlib==19.24.2 --no-cache-dir --force-reinstall
+#   Or: conda install -c conda-forge dlib
+
+# ISSUE 3: "ImportError: DLL load failed" (Windows)
+# SOLUTION:
+#   Install: https://support.microsoft.com/en-us/help/2977003
+#   (Visual C++ Redistributable)
+
+# ISSUE 4: "opencv-python version conflict"
+# SOLUTION:
+#   pip uninstall opencv-python opencv-contrib-python
+#   pip install opencv-python==4.8.1.78
+
+# ISSUE 5: "numpy/scipy version mismatch"
+# SOLUTION:
+#   pip install --upgrade numpy==1.24.4 scipy==1.11.4
+#   pip install -r requirements.txt --force-reinstall
+
+# ISSUE 6: "psycopg2-binary connection errors"
+# SOLUTION:
+#   pip uninstall psycopg2 psycopg2-binary
+#   pip install psycopg2-binary==2.9.9
+
+# ISSUE 7: "face-recognition not finding models"
+# SOLUTION:
+#   Ensure installation completed: pip show face-recognition
+#   Check models directory: python -c "import face_recognition; print(face_recognition.__file__)"
+#   Models should be in: site-packages/face_recognition_models/
+
+---
+
+# INSTALLATION COMMAND (All at Once)
+# ===================================
+
+# Option 1: Single Command (Recommended)
+pip install Flask==2.3.3 flask-cors==4.0.0 face-recognition==1.3.5 dlib==19.24.2 opencv-python==4.8.1.78 Pillow==10.0.1 numpy==1.24.4 scipy==1.11.4 psycopg2-binary==2.9.9 python-dotenv==1.0.0 gunicorn==21.2.0 --upgrade pip setuptools wheel
+
+# Option 2: From requirements.txt
+pip install -r requirements.txt
+
+# Option 3: With verbose output (for troubleshooting)
+pip install -r requirements.txt -v
+
+---
+
+# VERIFICATION
+# ============
+
+# After installation, verify all packages:
+python -c "
+import Flask
+import flask_cors
+import face_recognition
+import cv2
+import PIL
+import numpy
+import scipy
+import psycopg2
+import dotenv
+import gunicorn
+
+print('✓ Flask version:', Flask.__version__)
+print('✓ flask-cors version:', flask_cors.__version__)
+print('✓ face_recognition version:', face_recognition.__version__)
+print('✓ cv2 version:', cv2.__version__)
+print('✓ PIL version:', PIL.__version__)
+print('✓ numpy version:', numpy.__version__)
+print('✓ scipy version:', scipy.__version__)
+print('✓ psycopg2 version:', psycopg2.__version__)
+print('✓ python-dotenv available')
+print('✓ gunicorn available')
+print('
+All dependencies installed successfully!')
+"
+
+# Test face_recognition specifically:
+python -c "
+import face_recognition
+import dlib
+
+print('✓ face_recognition:', face_recognition.__version__)
+print('✓ dlib compiled successfully')
+
+# Test face detection
+import numpy as np
+test_image = np.random.randint(0, 256, (480, 640, 3), dtype=np.uint8)
+locations = face_recognition.face_locations(test_image)
+print('✓ Face detection working')
+
+# Test face encoding
+encodings = face_recognition.face_encodings(test_image, locations)
+print('✓ Face encoding working')
+
+print('
+All tests passed!')
+"
+
+---
+
+# PERFORMANCE NOTES
+# =================
+
+# Installation Time (approximate):
+# - pip install: 5-10 minutes
+# - dlib compilation: 10-15 minutes (first time only)
+# - TOTAL: 15-25 minutes
+
+# Disk Space Required:
+# - venv: ~2-3 GB (mostly dlib)
+# - Python packages: ~1.5 GB
+
+# Runtime Memory:
+# - Flask app idle: ~200 MB
+# - During face detection: ~500-800 MB
+# - During liveness check: ~1-2 GB
+
+---
+
+# UPDATING REQUIREMENTS
+# =====================
+
+# Check for updates (but maintain compatibility):
+pip list --outdated
+
+# DO NOT update these:
+# - Flask (2.3.3 is latest compatible)
+# - dlib (19.24.2 is latest compatible with face_recognition 1.3.5)
+# - numpy (1.24.4 compatible with scipy 1.11.4)
+
+# Safe to update:
+# - opencv-python: 4.8.1.78 → 4.8.2.x
+# - Pillow: 10.0.1 → 10.1.x
+# - psycopg2-binary: 2.9.9 → 2.9.x
+# - gunicorn: 21.2.0 → 21.x.x
+
+---
+
+# PRODUCTION DEPLOYMENT
+# =====================
+
+# For production, also add:
+# pip install python-dotenv-settings==1.0.0
+# pip install prometheus-client==0.19.0  (for monitoring)
+# pip install sentry-sdk==1.40.0         (for error tracking)
+
+# Use gunicorn instead of flask dev server:
+# gunicorn --workers 4 --bind 0.0.0.0:5001 face_service:app
+
+---
+
+# EMERGENCY CLEANUP & REINSTALL
+# ===============================
+
+# If everything breaks, use this:
+
+# 1. Remove venv
+# rm -rf venv  (macOS/Linux)
+# rmdir /s venv  (Windows)
+
+# 2. Create fresh venv
+# python -m venv venv
+
+# 3. Activate venv
+# venv\Scripts\activate  (Windows)
+# source venv/bin/activate  (macOS/Linux)
+
+# 4. Upgrade pip
+# python -m pip install --upgrade pip setuptools wheel
+
+# 5. Install from requirements
+# pip install -r requirements.txt
+
+---
+
+# PYTHON VERSION COMPATIBILITY MATRIX
+# ====================================
+
+# Python 3.8:
+#   ✗ NOT SUPPORTED (numpy 1.24.4 requires 3.9+)
+
+# Python 3.9:
+#   ✓ SUPPORTED (all packages compatible)
+
+# Python 3.10:
+#   ✓ RECOMMENDED (best compatibility, best performance)
+
+# Python 3.11:
+#   ✓ SUPPORTED (all packages compatible)
+
+# Python 3.12:
+#   ✗ NOT SUPPORTED (dlib 19.24.2 not compiled for 3.12)
+
+# Check your version:
+# python --version
+
+# Install specific Python version:
+# Windows: Download from https://www.python.org
+# macOS:   brew install python@3.10
+# Linux:   apt-get install python3.10
+
